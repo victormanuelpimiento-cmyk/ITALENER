@@ -79,7 +79,7 @@ def encabezado(s,titulo,subtitulo,n=8):
     for row,text,color,size in [(1,'TIC ENERGY  |  CGM',NAVY,20),(2,titulo,BLUE,15),(3,subtitulo,TEAL,10)]:
         s.merge_cells(start_row=row,start_column=1,end_row=row,end_column=n)
         c=s.cell(row,1,text)
-        c.fill=PatternFill('solid',fgColor=color)
+        for col in range(1,n+1):s.cell(row,col).fill=PatternFill('solid',fgColor=color)
         c.font=Font(name='Arial',size=size,bold=True,color='FFFFFF')
         c.alignment=Alignment(vertical='center',indent=1)
         s.row_dimensions[row].height=30 if row==1 else 24
@@ -117,6 +117,8 @@ def portada(w,r):
     s.merge_cells('A27:H27');s['A27']='Celdas vacías = sin dato válido; cero = valor registrado. No se imputan consumos ni se reaplica el FM.'
     s.merge_cells('A28:H28');s['A28']='Reporte operativo CGM • Las alertas de reactiva no constituyen liquidación tarifaria.'
     for i in (26,27,28):s.cell(i,1).font=Font(italic=True,color=NAVY,size=10)
+    s.sheet_properties.tabColor=NAVY
+    s.sheet_view.zoomScale=85
     s.freeze_panes='A6'
 
 def excel_corporativo(r):
@@ -162,4 +164,18 @@ def excel_corporativo(r):
                 if 'frontera' in col.lower():ancho=42
                 if 'serial' in col.lower():ancho=max(19,ancho)
                 s.column_dimensions[get_column_letter(j)].width=ancho
+            # Resaltar en la matriz únicamente las horas de reactiva con alerta real.
+            if hoja=='DATOS_FILTRADOS' and len(d):
+                alertas=r['reactiva']
+                keys=set(zip(alertas.FechaHora.dt.normalize(),alertas.Serial,alertas.Hora))
+                for i,(fecha,serial,canal) in enumerate(zip(d['FECHA'],d['SERIALNO'],d['IDVAR']),6):
+                    if canal!='kVarhD':continue
+                    for h in range(24):
+                        if (pd.Timestamp(fecha),serial,h) in keys:
+                            s.cell(i,7+h).fill=PatternFill('solid',fgColor='F4CCCC')
+            s.sheet_view.zoomScale=85
+            s.sheet_properties.pageSetUpPr.fitToPage=True
+            s.page_setup.orientation='landscape'
+            s.page_setup.fitToWidth=1
+            s.page_setup.fitToHeight=0
     return out.getvalue()
