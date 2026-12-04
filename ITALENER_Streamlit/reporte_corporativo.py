@@ -39,13 +39,10 @@ def tablas_reporte(r):
     detalle=detalle.reindex(columns=['Fecha','SerialNo','Nombre_Frontera','SIC','Rol','Hora','kVarhD','kWhD','Umbral_reactiva','Diferencia'])
     alertas=detalle.groupby(['Fecha','SerialNo','Nombre_Frontera','SIC','Rol'],dropna=False,as_index=False).agg(Horas_Alerta=('Hora','count'),Lista_Horas=('Hora',lambda s:', '.join(f'{int(x):02d}' for x in sorted(s))),Max_Diferencia=('Diferencia','max'),Excedente_total=('Diferencia','sum'))
     cobertura=cobertura_diaria(r)
-    diag=d.groupby(['_SERIAL_KEY','Fecha'],as_index=False).apply(lambda g: pd.Series({'Canales_Presentes':', '.join(g.loc[g.Energia.notna(),'Canal']), 'Canales_Faltantes':', '.join(g.loc[g.Energia.isna(),'Canal']), 'Canales_Por_Revisar':', '.join(g.loc[g.Estado.ne('COMPLETO') & g.Energia.notna(),'Canal'])}),include_groups=False).reset_index(drop=True)
-    # Mantener claves de agrupación incluso con versiones distintas de pandas.
-    if '_SERIAL_KEY' not in diag.columns:
-        rows=[]
-        for (clave,fecha),g in d.groupby(['_SERIAL_KEY','Fecha']):
-            rows.append({'_SERIAL_KEY':clave,'Fecha':fecha,'Canales_Presentes':', '.join(g.loc[g.Energia.notna(),'Canal']), 'Canales_Faltantes':', '.join(g.loc[g.Energia.isna(),'Canal']), 'Canales_Por_Revisar':', '.join(g.loc[g.Estado.ne('COMPLETO') & g.Energia.notna(),'Canal'])})
-        diag=pd.DataFrame(rows)
+    rows=[]
+    for (clave,fecha),g in d.groupby(['_SERIAL_KEY','Fecha']):
+        rows.append({'_SERIAL_KEY':clave,'Fecha':fecha,'Canales_Presentes':', '.join(g.loc[g.Energia.notna(),'Canal']), 'Canales_Faltantes':', '.join(g.loc[g.Energia.isna(),'Canal']), 'Canales_Por_Revisar':', '.join(g.loc[g.Estado.ne('COMPLETO') & g.Energia.notna(),'Canal'])})
+    diag=pd.DataFrame(rows)
     diag=diag.merge(cobertura,on=['_SERIAL_KEY','Fecha'],validate='one_to_one')
     diag['SIC']=diag['_SERIAL_KEY'].map(meta.SIC)
     diag=diag.rename(columns={'serial_medidor':'SerialNo','nombre_frontera':'Nombre_Frontera'})
@@ -128,7 +125,9 @@ def excel_corporativo(r):
         portada(w,r)
         for hoja,raw in tablas_reporte(r).items():
             d=raw[[c for c in raw if not str(c).startswith('_')]].copy()
-            if len(d)>1048571: raise ValueError('Reporte excede el límite de Excel. Reduzca el período.')
+            if len(d)>1048571:
+                if hoja=='MATRIZ_HORARIA': continue  # DATOS_FILTRADOS conserva las 24 horas en formato ancho.
+                raise ValueError('Reporte excede el límite de Excel. Reduzca el período.')
             d.columns=d.columns.map(str)
             d.to_excel(w,sheet_name=hoja,index=False,startrow=4)
             s=w.sheets[hoja]
