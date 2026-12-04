@@ -69,7 +69,7 @@ def analizar(datos,nombre,maestro,reactiva=50,pico=50,solar=True):
     # Una fila por medidor, día y canal esperado, incluso en días sin datos.
     base=pd.MultiIndex.from_product([m.index,dias,CANALES],names=['_SERIAL_KEY','Fecha','Canal']).to_frame(index=False)
     v=validos.assign(Fecha=validos['_FECHA_DT'],Canal=validos['_IDVAR_NORM'],Energia=validos[horas].sum(axis=1,min_count=1))
-    base=base.merge(v[['_SERIAL_KEY','Fecha','Canal','Energia','_HORAS_VALIDAS','_CONTROL_INTERVALOS','_NEGATIVOS']],how='left',on=['_SERIAL_KEY','Fecha','Canal'])
+    base=base.merge(v[['_SERIAL_KEY','Fecha','Canal','Energia','_HORAS_VALIDAS','_CONTROL_INTERVALOS','_NEGATIVOS','_INTERVALOS','_INTERVALOS_ESPERADOS']],how='left',on=['_SERIAL_KEY','Fecha','Canal'])
     base['Estado']=np.select([base['_HORAS_VALIDAS'].isna(),base['_NEGATIVOS'].gt(0),base['_HORAS_VALIDAS'].lt(24),base['_CONTROL_INTERVALOS'].ne('COMPLETO')],['SIN DATOS','NEGATIVOS','HORAS INCOMPLETAS','INTERVALOS POR REVISAR'],default='COMPLETO')
     base['Serial']=base['_SERIAL_KEY'].map(m['serial_medidor']);base['Frontera']=base['_SERIAL_KEY'].map(m['nombre_frontera']);base['Rol']=base['_SERIAL_KEY'].map(m['TIPO'])
     estado=base.groupby('_SERIAL_KEY').agg(Registros=('Energia','count'),Completos=('Estado',lambda s:s.eq('COMPLETO').sum()),Esperados=('Estado','size')).reset_index()
@@ -109,28 +109,5 @@ def analizar(datos,nombre,maestro,reactiva=50,pico=50,solar=True):
 def visible(d):return d[[c for c in d if not str(c).startswith('_')]].copy()
 
 def excel(r):
-    from indicadores import cobertura_diaria, comparar_respaldos, resumen_respaldos
-    r=dict(r)
-    r['cobertura']=cobertura_diaria(r)
-    r['pares']=comparar_respaldos(r)
-    r['respaldo']=resumen_respaldos(r['pares'],5)
-    out=BytesIO()
-    hojas={'INDICADORES':'resumen','INVENTARIO':'inventario','PENDIENTES_ULTIMO_DIA':'pendientes','CONSUMOS_DIARIOS':'diario','RESUMEN_MENSUAL':'mensual','ALERTAS_REACTIVA':'reactiva','NOVEDADES':'novedades','CONTROL_FILAS':'control','FUERA_MAESTRO':'fuera','MATRIZ_HORARIA':'horario','COBERTURA_DIARIA':'cobertura','COMPARACION_RESPALDOS':'pares','RESUMEN_RESPALDOS_5_PCT':'respaldo'}
-    with pd.ExcelWriter(out,engine='openpyxl') as w:
-        for hoja,k in hojas.items():
-            d=visible(r[k])
-            if len(d)>1048575: raise ValueError('Reporte excede el máximo de filas Excel; reduzca el período.')
-            d.to_excel(w,sheet_name=hoja,index=False)
-            s=w.sheets[hoja];s.freeze_panes='A2';s.sheet_view.showGridLines=False;s.row_dimensions[1].height=30
-            for cell in s[1]:cell.fill=PatternFill('solid',fgColor='17365D');cell.font=Font(bold=True,color='FFFFFF');cell.alignment=Alignment(wrap_text=True,vertical='center')
-            if len(d):
-                t=Table(displayName='T_'+hoja,ref=s.dimensions);t.tableStyleInfo=TableStyleInfo(name='TableStyleMedium2',showRowStripes=True);s.add_table(t)
-            for j,col in enumerate(d.columns,1):
-                s.column_dimensions[get_column_letter(j)].width=min(42,max(13,len(str(col))+3,*(len(str(v))+2 for v in d[col].head(100))))
-                for (cell,) in s.iter_rows(min_row=2,min_col=j,max_col=j):
-                    # Neutraliza fórmulas procedentes de archivos de entrada.
-                    if cell.data_type=='f':cell.data_type='s'
-                    if 'serial' in col.lower():cell.number_format='@'
-                    elif col=='Cobertura':cell.number_format='0.0%'
-                    elif isinstance(cell.value,float):cell.number_format='#,##0.000'
-    return out.getvalue()
+    from reporte_corporativo import excel_corporativo
+    return excel_corporativo(r)
