@@ -11,7 +11,7 @@ st.markdown('''<style>
 .block-container {padding-top:2rem;max-width:1550px}
 </style>''',unsafe_allow_html=True)
 st.title('⚡ TIC ENERGY | ITALENER')
-st.caption('CGM · ENERGY ANALYTICS / V2.0 · Control de medición y consumos')
+st.caption('CGM · ENERGY ANALYTICS / V2.1 · Control de medición y consumos')
 with st.sidebar:
     st.header('Centro de control')
     maestro_file=st.file_uploader('Actualizar maestro (opcional)',type=['xlsx','csv'],help='Consolidado MEDIDORES SIMEX o maestro normalizado. Se usa durante esta sesión.')
@@ -78,7 +78,7 @@ elif nav=='Inventario y faltantes':
     if buscar:d=d[d[['nombre_frontera','serial_medidor','SIC']].astype(str).apply(lambda s:s.str.contains(buscar,case=False,regex=False)).any(axis=1)]
     tabla(d)
     st.subheader('Faltantes por día y canal');tabla(diario[diario.Estado.eq('SIN DATOS')][['Fecha','Serial','Frontera','Rol','Canal','Estado']])
-    st.subheader('Pendientes último día (menos de 4 canales disponibles)');tabla(r['pendientes'])
+    st.subheader('Pendientes último día (canales faltantes o con calidad por revisar)');tabla(r['pendientes'])
     txt='\n'.join(r['pendientes'].serial_medidor.astype(str))
     st.download_button('Descargar seriales pendientes (.txt)',txt,'pendientes_italener.txt','text/plain')
 elif nav=='Consumos':
@@ -178,9 +178,9 @@ elif nav=='Calidad':
     st.subheader('Seriales excluidos por no pertenecer al maestro');tabla(r['fuera'])
 else:
     st.subheader('Reporte integral Excel')
-    st.caption('Incluye inventario, consumos horarios y diarios, mensual, faltantes, alertas y trazabilidad. Los datos faltantes se distinguen de los ceros reales.')
+    st.caption('Formato corporativo TIC ENERGY · CGM: indicadores, matriz horizontal de 24 horas, resúmenes de consumos, alertas de reactiva, pendientes y comparaciones. Los datos faltantes se distinguen de los ceros reales.')
     if st.button('Preparar Excel',type='primary'):
         try:
             with st.spinner('Construyendo el reporte…'):st.session_state['reporte']=excel(r)
         except Exception as e:st.error(f'No se pudo exportar: {e}')
-    if 'reporte' in st.session_state:st.download_button('Descargar Excel',st.session_state['reporte'],f'ITALENER_{dias[-1]:%Y%m%d}.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    if 'reporte' in st.session_state:st.download_button('Descargar Excel',st.session_state['reporte'],f'TIC_ENERGY_ITALENER_{dias[0]:%Y%m%d}_{dias[-1]:%Y%m%d}.xlsx','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
