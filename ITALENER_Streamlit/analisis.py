@@ -76,7 +76,9 @@ def analizar(datos,nombre,maestro,reactiva=50,pico=50,solar=True):
     estado['Estado']=np.select([estado.Registros.eq(0),estado.Completos.eq(estado.Esperados)],['SIN DATOS','COMPLETO'],default='POR REVISAR')
     inventario=maestro.merge(estado,on='_SERIAL_KEY');inventario['Cobertura']=inventario.Registros/inventario.Esperados
     ult=base[base.Fecha.eq(dias[-1])].groupby('_SERIAL_KEY').Energia.count();inventario['Canales_ultimo_dia']=inventario['_SERIAL_KEY'].map(ult)
-    pendientes=inventario[inventario.Canales_ultimo_dia.lt(4)].copy()
+    ult_completos=base[base.Fecha.eq(dias[-1])].groupby('_SERIAL_KEY').Estado.agg(lambda x:x.eq('COMPLETO').sum())
+    inventario['Canales_completos_ultimo_dia']=inventario['_SERIAL_KEY'].map(ult_completos)
+    pendientes=inventario[inventario.Canales_completos_ultimo_dia.lt(4)].copy()
     mensual=base.assign(Mes=base.Fecha.dt.strftime('%Y-%m')).groupby(['_SERIAL_KEY','Serial','Frontera','Rol','Mes','Canal'],dropna=False).agg(Energia=('Energia',lambda s:s.sum(min_count=1)),Dias_con_datos=('Energia','count'),Dias_esperados=('Fecha','size')).reset_index()
     # Reactiva: solo pares disponibles y no negativos; no es una liquidación regulatoria.
     pares=largo.pivot(index=['_SERIAL_KEY','FechaHora','Hora'],columns='Canal',values='Energia').reset_index()
@@ -107,8 +109,13 @@ def analizar(datos,nombre,maestro,reactiva=50,pico=50,solar=True):
 def visible(d):return d[[c for c in d if not str(c).startswith('_')]].copy()
 
 def excel(r):
+    from indicadores import cobertura_diaria, comparar_respaldos, resumen_respaldos
+    r=dict(r)
+    r['cobertura']=cobertura_diaria(r)
+    r['pares']=comparar_respaldos(r)
+    r['respaldo']=resumen_respaldos(r['pares'],5)
     out=BytesIO()
-    hojas={'INDICADORES':'resumen','INVENTARIO':'inventario','PENDIENTES_ULTIMO_DIA':'pendientes','CONSUMOS_DIARIOS':'diario','RESUMEN_MENSUAL':'mensual','ALERTAS_REACTIVA':'reactiva','NOVEDADES':'novedades','CONTROL_FILAS':'control','FUERA_MAESTRO':'fuera','MATRIZ_HORARIA':'horario'}
+    hojas={'INDICADORES':'resumen','INVENTARIO':'inventario','PENDIENTES_ULTIMO_DIA':'pendientes','CONSUMOS_DIARIOS':'diario','RESUMEN_MENSUAL':'mensual','ALERTAS_REACTIVA':'reactiva','NOVEDADES':'novedades','CONTROL_FILAS':'control','FUERA_MAESTRO':'fuera','MATRIZ_HORARIA':'horario','COBERTURA_DIARIA':'cobertura','COMPARACION_RESPALDOS':'pares','RESUMEN_RESPALDOS_5_PCT':'respaldo'}
     with pd.ExcelWriter(out,engine='openpyxl') as w:
         for hoja,k in hojas.items():
             d=visible(r[k])
